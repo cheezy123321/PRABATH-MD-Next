@@ -1,0 +1,18 @@
+# Render Blueprint – ready-made image, nothing is built.
+services:
+  - type: web
+    name: prabath-md
+    runtime: image
+    image:
+      url: ghcr.io/prabathlk/prabath-md-next:stable
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_NUMBER
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TZ
+        value: Asia/Colombo

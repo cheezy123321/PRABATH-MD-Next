@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# PRABATH-MD_Next installer / updater for a VPS (Ubuntu/Debian…) or Termux.
+#   curl -fsSL https://raw.githubusercontent.com/prabathLK/PRABATH-MD-Next/main/install.sh | bash
+# Run it again any time to update – your .env, session and data are kept.
+set -euo pipefail
+REPO="${PMD_KIT_REPO:-prabathLK/PRABATH-MD-Next}"
+DIR="${PMD_DIR:-$HOME/prabath-md}"
+say() { printf '\033[1;32m%s\033[0m\n' "$*"; }
+die() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; exit 1; }
+
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=amd64 ;;
+  aarch64|arm64|armv8*) ARCH=arm64 ;;
+  *) die "Unsupported CPU $(uname -m) – amd64 or arm64 needed (or use Docker)." ;;
+esac
+TERMUX=0; [ -n "${PREFIX:-}" ] && [ -d "${PREFIX}" ] && echo "$PREFIX" | grep -q com.termux && TERMUX=1
+
+say "➜ Installing tools (ffmpeg, webp)…"
+SUDO=""; [ "$(id -u)" != 0 ] && command -v sudo >/dev/null && SUDO=sudo
+if [ $TERMUX = 1 ]; then
+  pkg install -y ffmpeg libwebp curl >/dev/null
+elif command -v apt-get >/dev/null; then
+  $SUDO apt-get update -qq && $SUDO apt-get install -y -qq ffmpeg webp curl ca-certificates >/dev/null
+elif command -v dnf >/dev/null; then
+  $SUDO dnf install -y -q ffmpeg-free libwebp-tools curl || true
+elif command -v apk >/dev/null; then
+  $SUDO apk add -q ffmpeg libwebp-tools curl
+else
+  say "⚠️ Install ffmpeg + webp yourself (voice notes / stickers need them)."
+fi
+
+mkdir -p "$DIR"; cd "$DIR"
+say "➜ Downloading PRABATH-MD (linux-$ARCH)…"
+BASE="https://github.com/${REPO}/releases/latest/download"
+curl -fsSL -o prabath-md.new "$BASE/prabath-md-linux-$ARCH" || die "Download failed."
+curl -fsSL -o SHA256SUMS "$BASE/SHA256SUMS" || die "Checksum download failed."
+want=$(grep " prabath-md-linux-$ARCH\$" SHA256SUMS | cut -d' ' -f1)
+have=$(sha256sum prabath-md.new | cut -d' ' -f1)
+[ -n "$want" ] && [ "$want" = "$have" ] || { rm -f prabath-md.new; die "Checksum mismatch – download again."; }
+chmod +x prabath-md.new && mv -f prabath-md.new prabath-md
+./prabath-md version || true
+
+if [ ! -f .env ]; then
+  say "➜ First setup"
+  read -rp "Your WhatsApp number (e.g. 94771234567): " num </dev/tty
+  read -rp "DATABASE_URL (MongoDB/PostgreSQL/MySQL, Enter = local files): " db </dev/tty
+  { echo "BOT_NUMBER=${num//[^0-9]/}"; [ -n "$db" ] && echo "DATABASE_URL=$db"; echo "TZ=Asia/Colombo"; echo "PORT=8080"; } > .env
+  chmod 600 .env
+fi
+
+if [ $TERMUX = 0 ] && [ "$(id -u)" = 0 ] && command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
+  cat > /etc/systemd/system/prabath-md.service <<UNIT
+[Unit]
+Description=PRABATH-MD_Next WhatsApp bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=$DIR
+EnvironmentFile=$DIR/.env
+ExecStart=$DIR/prabath-md
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload && systemctl enable --now prabath-md >/dev/null && systemctl restart prabath-md
+  say "✅ Running as a service – logs: journalctl -u prabath-md -f"
+else
+  pkill -f "$DIR/prabath-md" 2>/dev/null || true
+  [ $TERMUX = 1 ] && command -v termux-wake-lock >/dev/null && termux-wake-lock || true
+  nohup "$DIR/prabath-md" >> "$DIR/bot.log" 2>&1 &
+  say "✅ Started in the background – logs: tail -f $DIR/bot.log"
+  [ $TERMUX = 1 ] && say "ℹ️ Termux: keep the Termux notification (wake lock) so Android does not stop the bot."
+fi
+say "🌐 Open http://<this-device-ip>:8080 to link WhatsApp (QR / pairing code)."

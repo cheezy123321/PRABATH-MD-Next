@@ -1,0 +1,21 @@
+{
+  "name": "PRABATH-MD_Next",
+  "description": "PRABATH-MD_Next WhatsApp bot (Go edition) – link WhatsApp from the web dashboard with a QR or pairing code.",
+  "logo": "https://i.ibb.co/YnKwtFV/50d27b64cf679379.jpg",
+  "keywords": ["whatsapp bot", "prabath-md", "go", "whatsmeow"],
+  "success_url": "/",
+  "stack": "container",
+  "formation": { "web": { "quantity": 1, "size": "eco" } },
+  "env": {
+    "BOT_NUMBER": {
+      "description": "Your WhatsApp number with country code, digits only (e.g. 94771234567). Only this number can link the bot and create the dashboard login.",
+      "required": true
+    },
+    "DATABASE_URL": {
+      "description": "MongoDB / PostgreSQL / MySQL URL (free MongoDB Atlas works). Keeps your session and settings when the app restarts.",
+      "required": true
+    },
+    "SESSION_SECRET": { "description": "Dashboard signing key (generated).", "generator": "secret" },
+    "TZ": { "description": "Time zone.", "value": "Asia/Colombo", "required": false }
+  }
+}

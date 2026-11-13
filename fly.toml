@@ -1,0 +1,29 @@
+# fly launch --copy-config --no-deploy && fly secrets set BOT_NUMBER=947... DATABASE_URL=... && fly deploy
+app = "prabath-md"
+primary_region = "sin"
+
+[build]
+  image = "ghcr.io/prabathlk/prabath-md-next:stable"
+
+[env]
+  PORT = "8080"
+  TZ = "Asia/Colombo"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"   # a WhatsApp bot must never sleep
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "40s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "6s"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

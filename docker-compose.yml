@@ -1,0 +1,30 @@
+# VPS / home server:   cp .env.example .env   (fill it in)   →   docker compose up -d
+# Update manually:     docker compose pull && docker compose up -d
+# Automatic updates:   docker compose --profile autoupdate up -d   (checks every 6 h)
+services:
+  prabath-md:
+    image: ghcr.io/prabathlk/prabath-md-next:stable
+    container_name: prabath-md
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - prabath-data:/app/data
+    stop_grace_period: 30s
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  watchtower:
+    image: containrrr/watchtower
+    profiles: ["autoupdate"]
+    restart: unless-stopped
+    command: --label-enable --cleanup --interval 21600
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  prabath-data:
