@@ -1,0 +1,110 @@
+﻿# PRABATH-MD_Next Native Windows Installer / Updater (Zero WSL, Zero Docker, Zero Admin needed!)
+# Run in PowerShell:
+#   irm https://raw.githubusercontent.com/prabathLK/PRABATH-MD-Next/main/install.ps1 | iex
+# Run again anytime to update — your .env, session, and data are preserved.
+
+$ErrorActionPreference = "Stop"
+$Repo = if ($env:PMD_KIT_REPO) { $env:PMD_KIT_REPO } else { "prabathLK/PRABATH-MD-Next" }
+$Dir  = if ($env:PMD_DIR) { $env:PMD_DIR } else { Join-Path $HOME "prabath-md" }
+$BinDir = Join-Path $Dir "bin"
+$Base = "https://github.com/$Repo/releases/latest/download"
+
+Write-Host ""
+Write-Host "=== PRABATH-MD_Next (Go Edition) Windows Installer ===" -ForegroundColor Green
+New-Item -ItemType Directory -Force -Path $Dir, $BinDir | Out-Null
+Set-Location $Dir
+
+# Stop running instance before updating binary
+Get-Process -Name "prabath-md" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+Write-Host "-> Downloading prabath-md-windows-amd64.exe..." -ForegroundColor Cyan
+$ExeNew = Join-Path $Dir "prabath-md.new.exe"
+$Exe    = Join-Path $Dir "prabath-md.exe"
+$Sums   = Join-Path $Dir "SHA256SUMS"
+
+Invoke-WebRequest -UseBasicParsing -Uri "$Base/prabath-md-windows-amd64.exe" -OutFile $ExeNew
+Invoke-WebRequest -UseBasicParsing -Uri "$Base/SHA256SUMS" -OutFile $Sums
+
+$WantLine = (Get-Content $Sums | Where-Object { $_ -match "prabath-md-windows-amd64\.exe$" } | Select-Object -First 1)
+if (-not $WantLine) { throw "Checksum entry for prabath-md-windows-amd64.exe not found in SHA256SUMS." }
+$Want = ($WantLine -split '\s+')[0].Trim().ToLower()
+$Have = (Get-FileHash -Algorithm SHA256 $ExeNew).Hash.ToLower()
+if ($Want -ne $Have) {
+    Remove-Item -Force $ExeNew -ErrorAction SilentlyContinue
+    throw "SHA-256 checksum mismatch! Please run the installer again."
+}
+Move-Item -Force $ExeNew $Exe
+Write-Host "-> Verified SHA-256 OK!" -ForegroundColor Green
+
+# Ensure ffmpeg is available (for voice notes, stickers & TikTok H.264)
+$HasFFmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $BinDir "ffmpeg.exe"))
+if (-not $HasFFmpeg) {
+    Write-Host "-> Installing ffmpeg (needed for voice notes, stickers & videos)..." -ForegroundColor Cyan
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        try {
+            winget install -e --id Gyan.FFmpeg --accept-source-agreements --accept-package-agreements --silent | Out-Null
+        } catch {
+            Write-Host "   (Optional: install ffmpeg manually if winget skipped it)" -ForegroundColor Yellow
+        }
+    }
+}
+
+# Create .env on first install
+$EnvFile = Join-Path $Dir ".env"
+if (-not (Test-Path $EnvFile)) {
+    Write-Host ""
+    Write-Host "-> First-time setup" -ForegroundColor Cyan
+    $Num = (Read-Host "Your WhatsApp number with country code (e.g. 94771234567)") -replace '[^0-9]', ''
+    $Db  = (Read-Host "DATABASE_URL (MongoDB/PostgreSQL/MySQL, press Enter for local SQLite)")
+    $Lines = @("BOT_NUMBER=$Num")
+    if ($Db.Trim()) { $Lines += "DATABASE_URL=$($Db.Trim())" }
+    $Lines += "TZ=Asia/Colombo"
+    $Lines += "PORT=8080"
+    Set-Content -Path $EnvFile -Value ($Lines -join "`r`n") -Encoding UTF8
+}
+
+# Read configured PORT for browser launch
+$Port = "8080"
+if (Test-Path $EnvFile) {
+    $pm = Get-Content $EnvFile | Where-Object { $_ -match '^PORT=\d+' } | Select-Object -First 1
+    if ($pm) { $Port = ($pm -split '=')[1].Trim() }
+}
+
+# Create auto-restarting launcher (.bat) so users can double-click anytime
+$Launcher = Join-Path $Dir "Start-PRABATH-MD.bat"
+$BatBody = @"
+@echo off
+title PRABATH-MD_Next (Go Edition)
+cd /d "%~dp0"
+:loop
+echo Starting PRABATH-MD_Next...
+prabath-md.exe
+echo.
+echo Bot stopped/restarted. Restarting in 3 seconds (Ctrl+C to exit)...
+timeout /t 3 /nobreak >nul
+goto loop
+"@
+Set-Content -Path $Launcher -Value $BatBody -Encoding ASCII
+
+# Create Desktop shortcut
+try {
+    $Desktop = [Environment]::GetFolderPath("Desktop")
+    $ShortcutPath = Join-Path $Desktop "PRABATH-MD Bot.lnk"
+    $Wsh = New-Object -ComObject WScript.Shell
+    $Sc  = $Wsh.CreateShortcut($ShortcutPath)
+    $Sc.TargetPath = $Launcher
+    $Sc.WorkingDirectory = $Dir
+    $Sc.Description = "Start PRABATH-MD_Next WhatsApp Bot"
+    $Sc.Save()
+    Write-Host "-> Desktop shortcut created: PRABATH-MD Bot" -ForegroundColor Green
+} catch {}
+
+Write-Host ""
+Write-Host "Starting PRABATH-MD_Next in a new window..." -ForegroundColor Green
+Start-Process -FilePath $Launcher -WorkingDirectory $Dir
+Start-Sleep -Seconds 2
+Start-Process "http://localhost:$Port"
+
+Write-Host ""
+Write-Host "Done! Open http://localhost:$Port to link WhatsApp (QR / Pairing Code)." -ForegroundColor Green
+Write-Host "Next time, simply double-click 'PRABATH-MD Bot' on your Desktop!" -ForegroundColor Cyan
