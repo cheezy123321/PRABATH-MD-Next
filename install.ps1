@@ -19,24 +19,78 @@ Set-Location $Dir
 Get-Process -Name "prabath-md" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 600
 
+function Download-FileWithProgress {
+    param([string]$Url, [string]$OutFile)
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & curl.exe -fL --retry 2 --connect-timeout 20 -o $OutFile $Url
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $prevEAP
+        if ($code -eq 0 -and (Test-Path $OutFile)) { return }
+        throw "Download failed (curl exit $code)."
+    }
+    $req = [System.Net.HttpWebRequest]::Create($Url)
+    $req.UserAgent = "PRABATH-MD-Installer"
+    $resp = $req.GetResponse()
+    try {
+        $total = $resp.ContentLength
+        $inStream = $resp.GetResponseStream()
+        $outStream = [System.IO.File]::Create($OutFile)
+        try {
+            $buf = New-Object byte[] 65536
+            $done = 0L
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            $lastDraw = -500L
+            while (($read = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+                $outStream.Write($buf, 0, $read)
+                $done += $read
+                if ($sw.ElapsedMilliseconds - $lastDraw -ge 200) {
+                    $lastDraw = $sw.ElapsedMilliseconds
+                    $doneMB = [math]::Round($done / 1MB, 1)
+                    $spd = if ($sw.Elapsed.TotalSeconds -gt 0.1) { [math]::Round(($done / 1MB) / $sw.Elapsed.TotalSeconds, 1) } else { 0 }
+                    if ($total -gt 0) {
+                        $totMB = [math]::Round($total / 1MB, 1)
+                        $pct = [math]::Min(100, [int](($done * 100) / $total))
+                        Write-Host ("`r   {0,3}% | {1:N1} / {2:N1} MB | {3:N1} MB/s   " -f $pct, $doneMB, $totMB, $spd) -NoNewline -ForegroundColor Gray
+                    } else {
+                        Write-Host ("`r   Downloaded: {0:N1} MB | {1:N1} MB/s   " -f $doneMB, $spd) -NoNewline -ForegroundColor Gray
+                    }
+                }
+            }
+            Write-Host ""
+        } finally {
+            $outStream.Close()
+            $inStream.Close()
+        }
+    } finally {
+        $resp.Close()
+    }
+}
+
 Write-Host "-> Downloading prabath-md-windows-amd64.exe..." -ForegroundColor Cyan
 $ExeNew = Join-Path $Dir "prabath-md.new.exe"
 $Exe    = Join-Path $Dir "prabath-md.exe"
 $Sums   = Join-Path $Dir "SHA256SUMS"
 
-Invoke-WebRequest -UseBasicParsing -Uri "$Base/prabath-md-windows-amd64.exe" -OutFile $ExeNew
+Download-FileWithProgress -Url "$Base/prabath-md-windows-amd64.exe" -OutFile $ExeNew
 Invoke-WebRequest -UseBasicParsing -Uri "$Base/SHA256SUMS" -OutFile $Sums
 
 $WantLine = (Get-Content $Sums | Where-Object { $_ -match "prabath-md-windows-amd64\.exe$" } | Select-Object -First 1)
 if (-not $WantLine) { throw "Checksum entry for prabath-md-windows-amd64.exe not found in SHA256SUMS." }
 $Want = ($WantLine -split '\s+')[0].Trim().ToLower()
-$Have = (Get-FileHash -Algorithm SHA256 $ExeNew).Hash.ToLower()
+try {
+    $Have = (Get-FileHash -Algorithm SHA256 $ExeNew).Hash.ToLower()
+} catch {
+    throw "Windows Security / Antivirus blocked reading '$ExeNew'. Allow folder '$Dir' in Windows Security -> Exclusions and run the installer again. Details: $($_.Exception.Message)"
+}
 if ($Want -ne $Have) {
     Remove-Item -Force $ExeNew -ErrorAction SilentlyContinue
     throw "SHA-256 checksum mismatch! Please run the installer again."
 }
 Move-Item -Force $ExeNew $Exe
-Write-Host "-> Verified SHA-256 OK!" -ForegroundColor Green
+$SizeMB = [math]::Round((Get-Item $Exe).Length / 1MB, 1)
+Write-Host "-> Verified SHA-256 OK! ($SizeMB MB)" -ForegroundColor Green
 
 # Ensure ffmpeg is available (for voice notes, stickers & TikTok H.264)
 $HasFFmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $BinDir "ffmpeg.exe"))

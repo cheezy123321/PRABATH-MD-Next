@@ -32,7 +32,7 @@ fi
 mkdir -p "$DIR"; cd "$DIR"
 say "➜ Downloading PRABATH-MD (linux-$ARCH)…"
 BASE="https://github.com/${REPO}/releases/latest/download"
-curl -fsSL -o prabath-md.new "$BASE/prabath-md-linux-$ARCH" || die "Download failed."
+curl -fL --retry 2 --connect-timeout 20 -o prabath-md.new "$BASE/prabath-md-linux-$ARCH" || die "Download failed."
 curl -fsSL -o SHA256SUMS "$BASE/SHA256SUMS" || die "Checksum download failed."
 want=$(awk -v f="prabath-md-linux-$ARCH" '$2==f {print $1; exit}' SHA256SUMS)
 have=$(sha256sum prabath-md.new | awk '{print $1}')
