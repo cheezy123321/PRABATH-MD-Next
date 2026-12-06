@@ -18,7 +18,7 @@ TERMUX=0; [ -n "${PREFIX:-}" ] && [ -d "${PREFIX}" ] && echo "$PREFIX" | grep -q
 say "➜ Installing tools (ffmpeg, webp)…"
 SUDO=""; [ "$(id -u)" != 0 ] && command -v sudo >/dev/null && SUDO=sudo
 if [ $TERMUX = 1 ]; then
-  pkg install -y ffmpeg libwebp curl >/dev/null
+  pkg install -y ffmpeg libwebp curl ca-certificates >/dev/null 2>&1 || pkg install -y ffmpeg libwebp curl >/dev/null
 elif command -v apt-get >/dev/null; then
   $SUDO apt-get update -qq && $SUDO apt-get install -y -qq ffmpeg webp curl ca-certificates >/dev/null
 elif command -v dnf >/dev/null; then
@@ -34,8 +34,8 @@ say "➜ Downloading PRABATH-MD (linux-$ARCH)…"
 BASE="https://github.com/${REPO}/releases/latest/download"
 curl -fsSL -o prabath-md.new "$BASE/prabath-md-linux-$ARCH" || die "Download failed."
 curl -fsSL -o SHA256SUMS "$BASE/SHA256SUMS" || die "Checksum download failed."
-want=$(grep " prabath-md-linux-$ARCH\$" SHA256SUMS | cut -d' ' -f1)
-have=$(sha256sum prabath-md.new | cut -d' ' -f1)
+want=$(awk -v f="prabath-md-linux-$ARCH" '$2==f {print $1; exit}' SHA256SUMS)
+have=$(sha256sum prabath-md.new | awk '{print $1}')
 [ -n "$want" ] && [ "$want" = "$have" ] || { rm -f prabath-md.new; die "Checksum mismatch – download again."; }
 chmod +x prabath-md.new && mv -f prabath-md.new prabath-md
 ./prabath-md version || true
@@ -70,9 +70,28 @@ UNIT
   say "✅ Running as a service – logs: journalctl -u prabath-md -f"
 else
   pkill -f "$DIR/prabath-md" 2>/dev/null || true
-  [ $TERMUX = 1 ] && command -v termux-wake-lock >/dev/null && termux-wake-lock || true
+  if [ $TERMUX = 1 ]; then
+    export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
+    [ -f "$PREFIX/etc/tls/cert.pem" ] && export SSL_CERT_FILE="${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
+    command -v termux-wake-lock >/dev/null && termux-wake-lock || true
+    cat > "$DIR/start.sh" <<'TERMUXSTART'
+#!/usr/bin/env bash
+cd "$(dirname "$0")"
+export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
+[ -f "$PREFIX/etc/tls/cert.pem" ] && export SSL_CERT_FILE="${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
+command -v termux-wake-lock >/dev/null && termux-wake-lock || true
+pkill -f "$PWD/prabath-md" 2>/dev/null || true
+nohup ./prabath-md >> bot.log 2>&1 &
+echo "✅ PRABATH-MD started! Open http://localhost:8080 | Logs: tail -f $PWD/bot.log"
+TERMUXSTART
+    chmod +x "$DIR/start.sh"
+  fi
   nohup "$DIR/prabath-md" >> "$DIR/bot.log" 2>&1 &
   say "✅ Started in the background – logs: tail -f $DIR/bot.log"
-  [ $TERMUX = 1 ] && say "ℹ️ Termux: keep the Termux notification (wake lock) so Android does not stop the bot."
+  if [ $TERMUX = 1 ]; then
+    say "ℹ️ Termux: keep the Termux wake-lock notification active. Restart anytime: bash $DIR/start.sh"
+    say "🌐 Open http://localhost:8080 in your phone browser to link WhatsApp (QR / pairing code)."
+    exit 0
+  fi
 fi
 say "🌐 Open http://<this-device-ip>:8080 to link WhatsApp (QR / pairing code)."

@@ -4,6 +4,7 @@
 # Run again anytime to update — your .env, session, and data are preserved.
 
 $ErrorActionPreference = "Stop"
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 $Repo = if ($env:PMD_KIT_REPO) { $env:PMD_KIT_REPO } else { "prabathLK/PRABATH-MD-Next" }
 $Dir  = if ($env:PMD_DIR) { $env:PMD_DIR } else { Join-Path $HOME "prabath-md" }
 $BinDir = Join-Path $Dir "bin"
@@ -16,6 +17,7 @@ Set-Location $Dir
 
 # Stop running instance before updating binary
 Get-Process -Name "prabath-md" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 600
 
 Write-Host "-> Downloading prabath-md-windows-amd64.exe..." -ForegroundColor Cyan
 $ExeNew = Join-Path $Dir "prabath-md.new.exe"
@@ -43,6 +45,10 @@ if (-not $HasFFmpeg) {
     if (Get-Command winget -ErrorAction SilentlyContinue) {
         try {
             winget install -e --id Gyan.FFmpeg --accept-source-agreements --accept-package-agreements --silent | Out-Null
+            # Refresh current session PATH so newly installed ffmpeg is visible immediately without rebooting
+            $mPath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+            $uPath = [Environment]::GetEnvironmentVariable("Path", "User")
+            $env:Path = ($mPath, $uPath | Where-Object { $_ }) -join ";"
         } catch {
             Write-Host "   (Optional: install ffmpeg manually if winget skipped it)" -ForegroundColor Yellow
         }
@@ -60,7 +66,8 @@ if (-not (Test-Path $EnvFile)) {
     if ($Db.Trim()) { $Lines += "DATABASE_URL=$($Db.Trim())" }
     $Lines += "TZ=Asia/Colombo"
     $Lines += "PORT=8080"
-    Set-Content -Path $EnvFile -Value ($Lines -join "`r`n") -Encoding UTF8
+    # Write UTF-8 WITHOUT BOM so .env parses cleanly on every PowerShell 5.1 / 7+ PC
+    [System.IO.File]::WriteAllText($EnvFile, ($Lines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 }
 
 # Read configured PORT for browser launch
@@ -74,8 +81,10 @@ if (Test-Path $EnvFile) {
 $Launcher = Join-Path $Dir "Start-PRABATH-MD.bat"
 $BatBody = @"
 @echo off
+chcp 65001 >nul
 title PRABATH-MD_Next (Go Edition)
 cd /d "%~dp0"
+set "PATH=%~dp0bin;%PATH%"
 :loop
 echo Starting PRABATH-MD_Next...
 prabath-md.exe

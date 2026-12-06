@@ -78,6 +78,14 @@ curl -fsSL https://raw.githubusercontent.com/prabathLK/PRABATH-MD-Next/main/inst
 6. Open **`http://localhost:8080`** in your phone browser to link WhatsApp (QR / Pairing Code)!
    - View logs anytime: `tail -f ~/prabath-md/bot.log`
 
+### 🪟 Windows (Native 1-Line Installer — Zero WSL / Zero Docker!)
+
+Open **PowerShell** and run:
+```powershell
+irm https://raw.githubusercontent.com/prabathLK/PRABATH-MD-Next/main/install.ps1 | iex
+```
+It verifies SHA-256, installs `ffmpeg` automatically, creates a **Desktop shortcut (`PRABATH-MD Bot`)**, starts the bot, and opens **`http://localhost:8080`** to link WhatsApp via QR / Pairing Code!
+
 ### Docker Compose (VPS / Home Server)
 
 ```bash
