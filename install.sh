@@ -14,6 +14,11 @@ case "$(uname -m)" in
   *) die "Unsupported CPU $(uname -m) – amd64 or arm64 needed (or use Docker)." ;;
 esac
 TERMUX=0; [ -n "${PREFIX:-}" ] && [ -d "${PREFIX}" ] && echo "$PREFIX" | grep -q com.termux && TERMUX=1
+if [ $TERMUX = 1 ] && [ "$ARCH" = "arm64" ]; then
+  ASSET="prabath-md-android-arm64"
+else
+  ASSET="prabath-md-linux-$ARCH"
+fi
 
 say "➜ Installing tools (ffmpeg, webp)…"
 SUDO=""; [ "$(id -u)" != 0 ] && command -v sudo >/dev/null && SUDO=sudo
@@ -30,15 +35,15 @@ else
 fi
 
 mkdir -p "$DIR"; cd "$DIR"
-say "➜ Downloading PRABATH-MD (linux-$ARCH)…"
+say "➜ Downloading PRABATH-MD ($ASSET)…"
 BASE="https://github.com/${REPO}/releases/latest/download"
-curl -fL --retry 2 --connect-timeout 20 -o prabath-md.new "$BASE/prabath-md-linux-$ARCH" || die "Download failed."
+curl -fL --retry 2 --connect-timeout 20 -o prabath-md.new "$BASE/$ASSET" || die "Download failed."
 curl -fsSL -o SHA256SUMS "$BASE/SHA256SUMS" || die "Checksum download failed."
-want=$(awk -v f="prabath-md-linux-$ARCH" '$2==f {print $1; exit}' SHA256SUMS)
+want=$(awk -v f="$ASSET" '$2==f {print $1; exit}' SHA256SUMS)
 have=$(sha256sum prabath-md.new | awk '{print $1}')
 [ -n "$want" ] && [ "$want" = "$have" ] || { rm -f prabath-md.new; die "Checksum mismatch – download again."; }
 chmod +x prabath-md.new && mv -f prabath-md.new prabath-md
-./prabath-md version || true
+./prabath-md version || die "Binary failed to execute on this device. Make sure you are using F-Droid/GitHub Termux."
 
 if [ ! -f .env ]; then
   say "➜ First setup"
@@ -87,7 +92,13 @@ TERMUXSTART
     chmod +x "$DIR/start.sh"
   fi
   nohup "$DIR/prabath-md" >> "$DIR/bot.log" 2>&1 &
-  say "✅ Started in the background – logs: tail -f $DIR/bot.log"
+  bot_pid=$!
+  sleep 1
+  if ! kill -0 "$bot_pid" 2>/dev/null; then
+    tail -n 15 "$DIR/bot.log" 2>/dev/null || true
+    die "PRABATH-MD exited immediately – see $DIR/bot.log above."
+  fi
+  say "✅ Started in the background (PID $bot_pid) – logs: tail -f $DIR/bot.log"
   if [ $TERMUX = 1 ]; then
     say "ℹ️ Termux: keep the Termux wake-lock notification active. Restart anytime: bash $DIR/start.sh"
     say "🌐 Open http://localhost:8080 in your phone browser to link WhatsApp (QR / pairing code)."
