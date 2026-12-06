@@ -139,6 +139,8 @@ The Go edition includes built-in `KEEP_ALIVE=auto`. It automatically detects you
 | `KEEP_ALIVE` | `auto` | Built-in anti-sleep (`auto` / `on` / `off`) |
 | `KEEP_ALIVE_URL` | auto | Explicit public URL to keep awake |
 | `SUPERVISOR` | `on` | Anti-crash auto-restart (`off` to disable) |
+| `BOT_RAM_LIMIT_MB` | auto | Optional RAM budget in MB (auto: 1–2 GB PC, 512 MB–1.5 GB Termux, container cgroup on Cloud) |
+| `BOT_STORAGE_LIMIT_GB` | auto | Optional storage quota in GB (auto: 10 GB PC, 4 GB Termux, 20 GB VPS; `unlimited` to disable) |
 
 ---
 
