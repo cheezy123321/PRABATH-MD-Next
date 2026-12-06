@@ -1,8 +1,8 @@
 {
   "stable": {
     "version": "6.7.0",
-    "commit": "6b5f105cb0e8f3b9d50a1ef65363b21e98b06806",
-    "date": "2026-11-25T11:38:08Z",
+    "commit": "eed508ea063d503f15821394584af2ad9b2bb794",
+    "date": "2026-12-06T07:14:46Z",
     "notes": "welcome to prabath-md next 6.7.0 (go edition)"
   }
 }
