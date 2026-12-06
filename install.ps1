@@ -1,7 +1,7 @@
-﻿# PRABATH-MD_Next Native Windows Installer / Updater (Zero WSL, Zero Docker, Zero Admin needed!)
+# PRABATH-MD_Next Native Windows Installer / Updater (Zero WSL, Zero Docker, Zero Admin needed!)
 # Run in PowerShell:
 #   irm https://raw.githubusercontent.com/prabathLK/PRABATH-MD-Next/main/install.ps1 | iex
-# Run again anytime to update — your .env, session, and data are preserved.
+# Run again anytime to update - your .env, session, and data are preserved.
 
 $ErrorActionPreference = "Stop"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
