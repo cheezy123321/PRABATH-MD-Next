@@ -74,22 +74,67 @@ UNIT
   systemctl daemon-reload && systemctl enable --now prabath-md >/dev/null && systemctl restart prabath-md
   say "✅ Running as a service – logs: journalctl -u prabath-md -f"
 else
+  pkill -f "$DIR/run-loop.sh" 2>/dev/null || true
   pkill -f "$DIR/prabath-md" 2>/dev/null || true
+  pkill -x prabath-md 2>/dev/null || true
+  sleep 0.5
+  PORT_VAL=$(awk -F= '/^PORT=/{gsub(/[^0-9]/,"",$2); print $2; exit}' "$DIR/.env" 2>/dev/null || true)
+  PORT_VAL="${PORT_VAL:-8080}"
   if [ $TERMUX = 1 ]; then
     export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
     [ -f "$PREFIX/etc/tls/cert.pem" ] && export SSL_CERT_FILE="${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
+    export SUPERVISOR=off
     command -v termux-wake-lock >/dev/null && termux-wake-lock || true
-    cat > "$DIR/start.sh" <<'TERMUXSTART'
+    cat > "$DIR/run-loop.sh" <<'TERMUXLOOP'
 #!/usr/bin/env bash
 cd "$(dirname "$0")"
 export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
 [ -f "$PREFIX/etc/tls/cert.pem" ] && export SSL_CERT_FILE="${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
+export SUPERVISOR=off
+while true; do
+  "$PWD/prabath-md"
+  code=$?
+  if [ "$code" -eq 0 ]; then
+    exit 0
+  fi
+  echo "[auto-restart] PRABATH-MD exited (code $code) – restarting in 3s..."
+  sleep 3
+done
+TERMUXLOOP
+    chmod +x "$DIR/run-loop.sh"
+    cat > "$DIR/start.sh" <<'TERMUXSTART'
+#!/usr/bin/env bash
+cd "$(dirname "$0")"
 command -v termux-wake-lock >/dev/null && termux-wake-lock || true
+pkill -f "$PWD/run-loop.sh" 2>/dev/null || true
 pkill -f "$PWD/prabath-md" 2>/dev/null || true
-nohup ./prabath-md >> bot.log 2>&1 &
+pkill -x prabath-md 2>/dev/null || true
+sleep 0.5
+nohup bash "$PWD/run-loop.sh" >> "$PWD/bot.log" 2>&1 &
 echo "✅ PRABATH-MD started! Open http://localhost:8080 | Logs: tail -f $PWD/bot.log"
 TERMUXSTART
     chmod +x "$DIR/start.sh"
+    printf '\n=== PRABATH-MD starting (%s) ===\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$DIR/bot.log"
+    nohup bash "$DIR/run-loop.sh" >> "$DIR/bot.log" 2>&1 &
+    bot_pid=$!
+    ready=0
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      if curl -sf "http://127.0.0.1:${PORT_VAL}/health" >/dev/null 2>&1; then
+        ready=1
+        break
+      fi
+      sleep 1
+    done
+    if [ "$ready" -eq 1 ]; then
+      say "✅ PRABATH-MD is LIVE on http://localhost:${PORT_VAL} (PID $bot_pid)!"
+    else
+      say "⚠️ Bot is still starting or logged an error – recent bot.log:"
+      tail -n 20 "$DIR/bot.log" 2>/dev/null || true
+    fi
+    say "📋 Live logs: tail -f $DIR/bot.log"
+    say "ℹ️ Termux: keep the Termux wake-lock notification active. Restart anytime: bash $DIR/start.sh"
+    say "🌐 Open http://localhost:${PORT_VAL} in your phone browser to link WhatsApp (QR / pairing code)."
+    exit 0
   fi
   nohup "$DIR/prabath-md" >> "$DIR/bot.log" 2>&1 &
   bot_pid=$!
@@ -99,10 +144,5 @@ TERMUXSTART
     die "PRABATH-MD exited immediately – see $DIR/bot.log above."
   fi
   say "✅ Started in the background (PID $bot_pid) – logs: tail -f $DIR/bot.log"
-  if [ $TERMUX = 1 ]; then
-    say "ℹ️ Termux: keep the Termux wake-lock notification active. Restart anytime: bash $DIR/start.sh"
-    say "🌐 Open http://localhost:8080 in your phone browser to link WhatsApp (QR / pairing code)."
-    exit 0
-  fi
 fi
-say "🌐 Open http://<this-device-ip>:8080 to link WhatsApp (QR / pairing code)."
+say "🌐 Open http://<this-device-ip>:${PORT_VAL:-8080} to link WhatsApp (QR / pairing code)."
