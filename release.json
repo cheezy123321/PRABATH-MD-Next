@@ -1,8 +1,8 @@
 {
   "stable": {
     "version": "6.7.0",
-    "commit": "0ad92f2a3f797a72cac36ef31afe570303ca1455",
-    "date": "2026-12-06T12:01:29Z",
-    "notes": "welcome to prabath-md next 6.7.0 (go edition)"
+    "commit": "7b76de8f631c8e006c19e3b58be244dc8b3550b7",
+    "date": "2026-12-06T15:16:43Z",
+    "notes": "Fix Heroku 512MB container OOM (exit 137) by skipping fork-supervisor on DYNO and applying Go memory limits before DB init"
   }
 }
