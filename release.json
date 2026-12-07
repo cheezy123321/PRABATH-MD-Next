@@ -1,8 +1,8 @@
 {
   "stable": {
     "version": "6.7.0",
-    "commit": "178ead23492189d2e6047f2650448529455ae918",
-    "date": "2026-12-06T16:07:04Z",
-    "notes": "Fix Heroku 512MB container OOM (exit 137) by skipping fork-supervisor on DYNO and applying Go memory limits before DB init"
+    "commit": "64f4bc1782ca657fb446c97434ddd2666526ed93",
+    "date": "2026-12-07T13:17:33Z",
+    "notes": "Harden web console against Safe Browsing false positives, allow secure any-number pairing with exclusive setup lease & single active session, and restrict .vv to Owner & Group Admins only"
   }
 }
