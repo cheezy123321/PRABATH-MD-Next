@@ -1,0 +1,28 @@
+name: PRABATH-MD BOT
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Pull Docker Image
+        run: |
+          docker pull ghcr.io/prabathlk/prabath-md-next:stable
+
+      - name: Start WhatsApp Bot
+        env:
+          BOT_NUMBER: ${{ secrets.BOT_NUMBER }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          docker run --rm \
+            -p 8080:8080 \
+            -e BOT_NUMBER="$BOT_NUMBER" \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e TZ="Asia/Colombo" \
+            -e KEEP_ALIVE="auto" \
+            -e SUPERVISOR="on" \
+            ghcr.io/prabathlk/prabath-md-next:stable
