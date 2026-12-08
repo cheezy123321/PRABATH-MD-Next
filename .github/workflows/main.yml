@@ -1,0 +1,23 @@
+name: PRABATH-MD Bot
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Docker
+        run: docker --version
+
+      - name: Pull PRABATH-MD
+        run: |
+          docker pull ghcr.io/prabathlk/prabath-md-next:stable
+
+      - name: Check Image
+        run: |
+          docker images
